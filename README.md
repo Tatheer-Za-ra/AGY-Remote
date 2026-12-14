@@ -1,12 +1,18 @@
 # Antigravity Mobile Companion 📱
 
-[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-Plugin%20v1.0.0-blue.svg)](https://github.com/Tatheer-Za-ra/AGY-Remote)
+[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-Plugin%20v1.0.2-blue.svg)](https://github.com/Tatheer-Za-ra/AGY-Remote)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
 A secure, production-grade Mobile Companion & Remote Control Progressive Web App (PWA) and Official Plugin for **Google Antigravity IDE**.
 
 Control your active desktop Antigravity IDE workspace, monitor tasks, receive instant notifications, review execution requests, and prompt your desktop agent directly from your phone — with **ZERO required clicks on the desktop screen**.
+
+---
+
+## 🎬 Demo
+
+> *Demo video coming soon — split-screen walkthrough showing phone-to-IDE prompting, floating queue, and mobile permission approval.*
 
 ---
 
@@ -33,27 +39,39 @@ Control your active desktop Antigravity IDE workspace, monitor tasks, receive in
 ## 📦 Plugin Architecture
 
 ```text
-mobile-companion/
-├── plugin.json              # Official Antigravity Extension Manifest (v1.0.0)
-├── mcp_config.json          # Bundled MCP server configuration
-├── hooks.json               # Bundled PreToolUse & PostToolUse lifecycle hooks
-├── assets/logo.svg          # High-contrast official vector logo
+AGY-Remote/
+├── extension.js                        # VS Code / Antigravity IDE extension entry point
+├── package.json                        # Extension manifest (v1.0.2)
+├── plugin.json                         # Antigravity plugin manifest
+├── pyproject.toml                      # Python package & CLI definition
+├── mcp_config.json                     # Bundled MCP server configuration
+├── hooks.json                          # PreToolUse & PostToolUse lifecycle hooks
+├── run_companion.py                    # Companion server & tunnel launcher
+├── .github/workflows/publish.yml       # Automated Open VSX release workflow
+├── assets/logo.svg                     # Vector & PNG extension icon
 ├── rules/
-│   └── AGENTS.md            # Zero-popup permission and queue separation rules
+│   └── AGENTS.md                       # Zero-popup permission and queue separation rules
 ├── skills/
 │   └── mobile-companion/
-│       └── SKILL.md         # Operational documentation and tool definitions
+│       └── SKILL.md                    # Operational documentation and tool definitions
 ├── scripts/
-│   ├── remote_permission_gate.py   # PreToolUse gate & mobile router
-│   ├── remote_post_tool.py         # PostToolUse cleanup & step emitter
-│   ├── run_gate.bat                # Portable Windows runner
-│   └── run_post_tool.bat           # Portable Windows cleanup runner
+│   ├── remote_permission_gate.py       # PreToolUse gate & mobile router
+│   ├── remote_post_tool.py             # PostToolUse cleanup & step emitter
+│   ├── run_gate.bat                    # Portable Windows runner
+│   └── run_post_tool.bat               # Portable Windows cleanup runner
 └── src/antigravity_companion/
-    ├── web/index.html              # Desktop-parity responsive PWA
-    ├── pwa_bridge.py               # WebSocket & FIFO queue orchestrator
-    ├── permissions.py              # Dynamic config.json grant manager
-    ├── tunnel.py                   # Ngrok & Cloudflare tunnel manager
-    └── web_server.py               # FastAPI PWA & API endpoints
+    ├── web/
+    │   ├── index.html                  # Desktop-parity responsive PWA
+    │   └── manifest.json               # PWA web app manifest
+    ├── server.py                       # MCP server & lifecycle entrypoint
+    ├── web_server.py                   # FastAPI PWA & API endpoints
+    ├── pwa_bridge.py                   # WebSocket & FIFO queue orchestrator
+    ├── permissions.py                  # Dynamic config.json grant manager
+    ├── security.py                     # Token & request validation
+    ├── tunnel.py                       # Ngrok & Cloudflare tunnel manager
+    ├── formatter.py                    # Message & diff formatting utilities
+    ├── bot.py                          # Companion bot client
+    └── config.py                       # Runtime configuration
 ```
 
 ---
@@ -120,4 +138,4 @@ Install Antigravity Mobile Companion
 
 ## 📄 License
 
-MIT © [Zara](https://github.com/Tatheer-Za-ra)
+MIT © [Tatheer Zahra](https://github.com/Tatheer-Za-ra)
