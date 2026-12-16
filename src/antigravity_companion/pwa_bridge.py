@@ -232,7 +232,7 @@ class PWABridge:
         await self.set_companion_mode("standby")
         await asyncio.sleep(0.3)
 
-    async def ask_approval(self, question: str, options: Optional[List[str]] = None, timeout: int = 300, title: Optional[str] = None, target: Optional[str] = None) -> str:
+    async def ask_approval(self, question: str, options: Optional[List[str]] = None, timeout: int = 300, title: Optional[str] = None, target: Optional[str] = None, note: Optional[str] = None) -> str:
         if not options:
             options = ["Approve", "Deny"]
 
@@ -248,6 +248,7 @@ class PWABridge:
             "target": target or question,
             "question": question,
             "options": options,
+            "note": note,
         }
         await self.broadcast(payload)
 

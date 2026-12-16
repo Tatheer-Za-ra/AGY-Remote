@@ -43,7 +43,8 @@ async def api_ask(payload: dict):
     timeout = payload.get("timeout", 300)
     title = payload.get("title")
     target = payload.get("target")
-    decision = await bridge.ask_approval(question, options, timeout=timeout, title=title, target=target)
+    note = payload.get("note")
+    decision = await bridge.ask_approval(question, options, timeout=timeout, title=title, target=target, note=note)
     return {"decision": decision}
 
 @app.post("/api/remote_turn")

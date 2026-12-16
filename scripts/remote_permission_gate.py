@@ -222,6 +222,7 @@ def main():
             log(f"Routing {reason_tag} file permission request to mobile: {file_path}")
             if sensitive:
                 title_text = "Allow read access to this path?" if tool_name == "read_file" else "Allow access to this path?"
+                note_text = None
                 options = [
                     "1  Yes, allow this time",
                     "2  Yes, and always allow in this conversation",
@@ -230,12 +231,16 @@ def main():
                 ]
             else:
                 verb = "read" if tool_name == "read_file" else "access"
-                title_text = f"Allow outside-workspace {verb}? (Desktop trust may also be needed)"
+                title_text = f"File outside current workspace ({verb})"
+                note_text = (
+                    "Note: Options 1-3 will also show a popup on your desktop screen and pause remote control "
+                    "until you approve it there. Choose option 4 if you are away from your desk."
+                )
                 options = [
-                    "1  Yes, allow this time",
-                    "2  Yes, and always allow in this conversation",
-                    "3  Yes, and always allow",
-                    "4  No — stay inside current workspace"
+                    "1  Yes, allow this time (needs desktop approval)",
+                    "2  Yes, and always allow in this conversation (needs desktop approval)",
+                    "3  Yes, and always allow (needs desktop approval)",
+                    "4  No — stay inside current workspace (keep running remotely)"
                 ]
             try:
                 resp = httpx.post(
@@ -244,6 +249,7 @@ def main():
                         "title": title_text,
                         "target": file_path,
                         "question": file_path,
+                        "note": note_text,
                         "options": options,
                         "timeout": 300
                     },
