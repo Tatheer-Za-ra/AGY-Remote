@@ -8,9 +8,16 @@ PROJECT_ROOT = Path(os.environ.get("PLUGIN_ROOT") or Path(__file__).resolve().pa
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+try:
+    from src.antigravity_companion.config import config
+    PORT = config.port
+except Exception:
+    PORT = int(os.getenv("COMPANION_PORT", "8765"))
+DAEMON_URL = f"http://127.0.0.1:{PORT}"
+
 def emit_progress(label: str, is_code: bool = False):
     try:
-        httpx.post("http://127.0.0.1:8765/api/progress", json={
+        httpx.post(f"{DAEMON_URL}/api/progress", json={
             "step_type": "tool_done",
             "label": label,
             "is_code": is_code,

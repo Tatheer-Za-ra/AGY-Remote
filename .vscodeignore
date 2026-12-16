@@ -9,3 +9,4 @@
 *.pyc
 scripts/gate.log
 tests/**
+*.vsix

@@ -5,11 +5,12 @@ import re
 import shutil
 from pathlib import Path
 from typing import List, Optional, Set
+from .config import STATE_DIR
 
 logger = logging.getLogger("antigravity_companion.permissions")
 
 CONFIG_PATH = Path.home() / ".gemini" / "config" / "config.json"
-WORKSPACE_DIR = Path(os.environ.get("PLUGIN_ROOT") or os.getcwd())
+WORKSPACE_DIR = STATE_DIR
 SESSION_FILE = WORKSPACE_DIR / ".session_allowed.json"
 SINGLE_USE_FILE = WORKSPACE_DIR / ".single_use_allowed.json"
 BACKUP_FILE = WORKSPACE_DIR / ".config_backup.json"

@@ -1,16 +1,15 @@
 import asyncio
 import logging
 import uuid
-import os
-from pathlib import Path
 from typing import Dict, List, Optional, Set
 from fastapi import WebSocket
-from .config import config
+from .config import config, STATE_DIR
 from .permissions import setup_companion_grants, revert_companion_grants
 
 logger = logging.getLogger("antigravity_companion.pwa_bridge")
 
-PROJECT_ROOT = getattr(config, 'workspace_root', None) or Path(os.environ.get("PLUGIN_ROOT") or os.getcwd())
+ACTIVE_MARKER = STATE_DIR / ".companion_active"
+
 
 class PWABridge:
     def __init__(self):
@@ -21,26 +20,30 @@ class PWABridge:
         self._queued_prompts: List[dict] = []
         self._recent_steps: List[dict] = []
         self._active_step: Optional[dict] = None
-        self._agent_state: str = "idle" # idle | thinking | working
+        self._agent_state: str = "idle"  # idle | thinking | working
         self.public_url: str = ""
+        self.local_url: str = ""
+        self.tunnel_error: Optional[str] = None
+
+    @property
+    def listener_active(self) -> bool:
+        return bool(self._pending_user_input and not self._pending_user_input.done())
 
     def get_companion_mode(self) -> str:
-        marker = PROJECT_ROOT / ".companion_active"
-        return "active" if marker.exists() else "standby"
+        return "active" if ACTIVE_MARKER.exists() else "standby"
 
     async def set_companion_mode(self, mode: str):
-        marker = PROJECT_ROOT / ".companion_active"
         if mode == "active":
             try:
-                marker.write_text("1")
+                ACTIVE_MARKER.write_text("1")
             except Exception:
                 pass
             setup_companion_grants()
             logger.info("Companion Mode activated: desktop permissions enabled.")
         else:
             try:
-                if marker.exists():
-                    marker.unlink(missing_ok=True)
+                if ACTIVE_MARKER.exists():
+                    ACTIVE_MARKER.unlink(missing_ok=True)
             except Exception:
                 pass
             revert_companion_grants()
@@ -48,23 +51,25 @@ class PWABridge:
 
         await self.broadcast({
             "type": "companion_mode",
-            "mode": mode
+            "mode": mode,
+            "listener_active": self.listener_active,
+            "agent_state": self._agent_state,
         })
 
     async def connect(self, websocket: WebSocket):
         await websocket.accept()
         self.active_connections.add(websocket)
         logger.info(f"Mobile PWA client connected. Active connections: {len(self.active_connections)}")
-        
-        # Send current state dump immediately so mobile client syncs state
+
         try:
             await websocket.send_json({
                 "type": "init_state",
                 "companion_mode": self.get_companion_mode(),
                 "agent_state": self._agent_state,
+                "listener_active": self.listener_active,
                 "active_step": self._active_step,
                 "recent_steps": self._recent_steps[-10:],
-                "queue": self._queued_prompts
+                "queue": self._queued_prompts,
             })
         except Exception:
             pass
@@ -90,16 +95,17 @@ class PWABridge:
         await self.broadcast({
             "type": "agent_state",
             "state": state,
-            "detail": detail
+            "detail": detail,
+            "listener_active": self.listener_active,
         })
 
     async def broadcast_step(self, step_type: str, label: str, detail: str = "", is_code: bool = False):
         step_obj = {
             "id": str(uuid.uuid4())[:8],
-            "step_type": step_type, # e.g. "tool_start", "tool_done", "analyzing", "running"
+            "step_type": step_type,
             "label": label,
             "detail": detail,
-            "is_code": is_code
+            "is_code": is_code,
         }
         if step_type == "tool_start":
             self._active_step = step_obj
@@ -112,14 +118,29 @@ class PWABridge:
 
         await self.broadcast({
             "type": "progress_step",
-            "step": step_obj
+            "step": step_obj,
         })
 
     async def _broadcast_queue_update(self):
         await self.broadcast({
             "type": "queue_update",
-            "queue": self._queued_prompts
+            "queue": self._queued_prompts,
+            "agent_state": self._agent_state,
+            "listener_active": self.listener_active,
         })
+
+    def _remove_from_queue(self, prompt_id: str):
+        self._queued_prompts = [p for p in self._queued_prompts if p.get("id") != prompt_id]
+        remaining: List[dict] = []
+        while not self._prompt_queue.empty():
+            try:
+                item = self._prompt_queue.get_nowait()
+                if not (isinstance(item, dict) and item.get("id") == prompt_id):
+                    remaining.append(item)
+            except asyncio.QueueEmpty:
+                break
+        for item in remaining:
+            self._prompt_queue.put_nowait(item)
 
     async def handle_incoming(self, message: dict):
         """Handles messages sent from mobile phone via WebSocket."""
@@ -131,6 +152,14 @@ class PWABridge:
 
         elif msg_type == "standby_companion":
             await self.set_companion_mode("standby")
+            return
+
+        elif msg_type == "cancel_queued_prompt":
+            prompt_id = message.get("id")
+            if prompt_id:
+                self._remove_from_queue(prompt_id)
+                logger.info(f"Removed queued prompt [{prompt_id}] on user request.")
+                await self._broadcast_queue_update()
             return
 
         elif msg_type == "approval_response":
@@ -146,27 +175,27 @@ class PWABridge:
             if not text:
                 return
 
-            # If in standby mode, automatically wake up to active
             if self.get_companion_mode() == "standby":
                 await self.set_companion_mode("active")
 
             prompt_id = message.get("id") or str(uuid.uuid4())[:8]
             logger.info(f"Incoming mobile prompt [{prompt_id}]: '{text}'")
 
-            # If listener is actively waiting, fulfill it immediately
             if self._pending_user_input and not self._pending_user_input.done():
                 self._agent_state = "working"
-                self._pending_user_input.set_result(text)
+                future = self._pending_user_input
                 self._pending_user_input = None
+                future.set_result(text)
                 logger.info(f"Delivered prompt directly to waiting listener: '{text}'")
                 await self.broadcast({
                     "type": "prompt_status",
                     "id": prompt_id,
                     "status": "processing",
-                    "text": text
+                    "text": text,
+                    "agent_state": self._agent_state,
+                    "listener_active": False,
                 })
             else:
-                # Place in FIFO queue
                 prompt_entry = {"id": prompt_id, "text": text}
                 self._queued_prompts.append(prompt_entry)
                 await self._prompt_queue.put(prompt_entry)
@@ -175,14 +204,18 @@ class PWABridge:
                     "type": "prompt_queued",
                     "id": prompt_id,
                     "text": text,
-                    "queue_position": len(self._queued_prompts)
+                    "queue_position": len(self._queued_prompts),
+                    "agent_state": self._agent_state,
+                    "listener_active": self.listener_active,
                 })
                 await self.broadcast({
                     "type": "prompt_status",
                     "id": prompt_id,
                     "status": "queued",
                     "text": text,
-                    "queue_position": len(self._queued_prompts)
+                    "queue_position": len(self._queued_prompts),
+                    "agent_state": self._agent_state,
+                    "listener_active": self.listener_active,
                 })
                 await self._broadcast_queue_update()
 
@@ -191,7 +224,7 @@ class PWABridge:
             "type": "notification",
             "title": title,
             "message": message,
-            "code": code
+            "code": code,
         }
         await self.broadcast(payload)
 
@@ -214,7 +247,7 @@ class PWABridge:
             "title": title or "Permission Required",
             "target": target or question,
             "question": question,
-            "options": options
+            "options": options,
         }
         await self.broadcast(payload)
 
@@ -227,28 +260,30 @@ class PWABridge:
             self._pending_approvals.pop(approval_id, None)
 
     async def wait_for_instruction(self, prompt_context: str, timeout: int = 600) -> str:
-        # Check if there is already a queued prompt in memory
         if not self._prompt_queue.empty():
             item = await self._prompt_queue.get()
             queued_id = item.get("id") if isinstance(item, dict) else ""
             queued_text = item.get("text") if isinstance(item, dict) else str(item)
-            
-            # Remove from tracking list
+
             self._queued_prompts = [p for p in self._queued_prompts if p.get("id") != queued_id]
-            await self._broadcast_queue_update()
-            
             self._agent_state = "working"
+            await self._broadcast_queue_update()
+
             await self.broadcast({
                 "type": "prompt_promoted",
                 "id": queued_id,
                 "status": "processing",
-                "text": queued_text
+                "text": queued_text,
+                "agent_state": self._agent_state,
+                "listener_active": False,
             })
             await self.broadcast({
                 "type": "prompt_status",
                 "id": queued_id,
                 "status": "processing",
-                "text": queued_text
+                "text": queued_text,
+                "agent_state": self._agent_state,
+                "listener_active": False,
             })
             logger.info(f"Fulfilling listener from queued prompt: '{queued_text}'")
             return queued_text
@@ -259,11 +294,10 @@ class PWABridge:
         self._agent_state = "idle"
 
         if prompt_context:
-            payload = {
+            await self.broadcast({
                 "type": "remote_prompt",
-                "prompt_context": prompt_context
-            }
-            await self.broadcast(payload)
+                "prompt_context": prompt_context,
+            })
 
         await self.broadcast_agent_state("idle", "")
 
@@ -273,6 +307,13 @@ class PWABridge:
         except asyncio.TimeoutError:
             return f"Timeout: No instruction received after {timeout} seconds."
         finally:
-            self._pending_user_input = None
+            if self._pending_user_input is future:
+                self._pending_user_input = None
+            await self.broadcast({
+                "type": "listener_state",
+                "listener_active": self.listener_active,
+                "agent_state": self._agent_state,
+            })
+
 
 bridge = PWABridge()

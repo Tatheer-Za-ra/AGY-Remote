@@ -9,6 +9,14 @@ PROJECT_ROOT = Path(os.environ.get("PLUGIN_ROOT") or Path(__file__).resolve().pa
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+STATE_DIR = Path.home() / ".antigravity-companion"
+try:
+    from src.antigravity_companion.config import config
+    PORT = config.port
+except Exception:
+    PORT = int(os.getenv("COMPANION_PORT", "8765"))
+DAEMON_URL = f"http://127.0.0.1:{PORT}"
+
 LOG_FILE = PROJECT_ROOT / "scripts" / "gate.log"
 
 def log(msg: str):
@@ -19,11 +27,11 @@ def log(msg: str):
         pass
 
 def is_companion_mode_on() -> bool:
-    marker = PROJECT_ROOT / ".companion_active"
+    marker = STATE_DIR / ".companion_active"
     if not marker.exists():
         return False
     try:
-        resp = httpx.get("http://127.0.0.1:8765/api/companion/mode", timeout=0.3)
+        resp = httpx.get(f"{DAEMON_URL}/api/companion/mode", timeout=0.3)
         if resp.status_code == 200:
             data = resp.json()
             if data.get("mode") == "standby":
@@ -85,7 +93,7 @@ def emit_user_progress(tool_name: str, args: dict):
                 label = "Running task"
         
         if label:
-            httpx.post("http://127.0.0.1:8765/api/progress", json={
+            httpx.post(f"{DAEMON_URL}/api/progress", json={
                 "step_type": "tool_start",
                 "label": label,
                 "is_code": is_code,
@@ -171,7 +179,7 @@ def main():
             ]
             try:
                 resp = httpx.post(
-                    "http://127.0.0.1:8765/api/ask",
+                    f"{DAEMON_URL}/api/ask",
                     json={
                         "title": title_text,
                         "target": file_path,

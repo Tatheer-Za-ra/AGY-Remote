@@ -1,7 +1,7 @@
 {
   "name": "mobile-companion",
   "displayName": "Antigravity Mobile Companion",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "description": "Bidirectional mobile companion PWA and remote control for Google Antigravity IDE. Monitor tasks, review diffs, approve permissions, and chat from your phone with desktop parity.",
   "logo": "assets/logo.svg",
   "author": {
@@ -24,6 +24,7 @@
     "ide"
   ],
   "suggestedPrompts": [
+    "Listen for my mobile companion prompts and keep the listener active.",
     "Start the companion mode and show pairing URLs",
     "Put companion mode into standby",
     "Send a progress notification to my mobile companion"

@@ -2,7 +2,7 @@
   "name": "antigravity-mobile-companion",
   "displayName": "Antigravity Mobile Companion",
   "description": "Bidirectional mobile companion PWA and remote control for Google Antigravity IDE. Monitor tasks, review diffs, approve permissions, and chat from your phone with desktop parity.",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "publisher": "tatheerzahra",
   "engines": {
     "vscode": "^1.85.0"
@@ -43,6 +43,11 @@
         "category": "Antigravity Companion"
       },
       {
+        "command": "antigravity.companion.restart",
+        "title": "Restart Companion Daemon",
+        "category": "Antigravity Companion"
+      },
+      {
         "command": "antigravity.companion.showQR",
         "title": "Show Mobile Pairing URL & QR",
         "category": "Antigravity Companion"
@@ -51,7 +56,48 @@
         "command": "antigravity.companion.openPWA",
         "title": "Open Mobile Web App in Browser",
         "category": "Antigravity Companion"
+      },
+      {
+        "command": "antigravity.companion.copyListenerPrompt",
+        "title": "Copy \"Listen on mobile\" Prompt",
+        "category": "Antigravity Companion"
       }
-    ]
+    ],
+    "configuration": {
+      "title": "Antigravity Mobile Companion",
+      "properties": {
+        "antigravity.companion.enableTunnel": {
+          "type": "boolean",
+          "default": true,
+          "description": "Expose the mobile companion PWA over a remote tunnel (Ngrok or Cloudflare) in addition to local Wi-Fi."
+        },
+        "antigravity.companion.tunnelProvider": {
+          "type": "string",
+          "enum": ["ngrok", "cloudflare", "none"],
+          "default": "ngrok",
+          "description": "Remote tunnel provider used to reach the companion PWA outside your local Wi-Fi."
+        },
+        "antigravity.companion.ngrokAuthtoken": {
+          "type": "string",
+          "default": "",
+          "description": "Your Ngrok authtoken (required when tunnelProvider is ngrok, unless set in ~/.antigravity-companion/.env)."
+        },
+        "antigravity.companion.ngrokDomain": {
+          "type": "string",
+          "default": "",
+          "description": "Optional static Ngrok domain (e.g. your-domain.ngrok-free.dev). Leave empty for an automatic Ngrok URL."
+        },
+        "antigravity.companion.secretToken": {
+          "type": "string",
+          "default": "",
+          "description": "Optional pairing secret token for WebSocket auth. Leave empty to auto-generate a secure token per session."
+        },
+        "antigravity.companion.port": {
+          "type": "number",
+          "default": 8765,
+          "description": "Local port for the Antigravity Mobile Companion web and WebSocket server."
+        }
+      }
+    }
   }
 }

@@ -38,10 +38,10 @@ When processing tasks:
 
 ---
 
-## ⚡ Performance Optimization
+## ⚡ Performance Optimization & Auto-Rearm
 
-- **Fast-Path Check**: Companion mode status is verified using a local `.companion_active` marker file (0.01ms check) rather than network roundtrips.
-- **Single-Turn Execution**: Responses and background listener arming are handled in a single streamlined turn without redundant polling calls.
+- **Fast-Path Check**: Companion mode status is verified using the shared local marker file (`~/.antigravity-companion/.companion_active`, 0.01ms check) rather than network roundtrips.
+- **Single-Turn & Auto-Rearm Loop**: Once the user starts mobile mode in a conversation (or sends a prompt while Companion Mode is active), check `/api/state` or call `mobile_remote_turn` so queued prompts drain immediately, and keep `mobile_remote_turn` (or background `mobile_listener.py`) armed at the end of each turn while Companion Mode stays ON.
 
 ---
 

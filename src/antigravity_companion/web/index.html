@@ -65,6 +65,7 @@
     .status-badge { display: flex; align-items: center; gap: 6px; font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; background-color: var(--bg-subtle); color: var(--text-muted); font-weight: 500; border: 1px solid var(--border-subtle); }
     .status-dot { width: 7px; height: 7px; border-radius: 50%; background-color: #cf222e; }
     .status-dot.online { background-color: #2da44e; box-shadow: 0 0 5px #2da44e; }
+    .status-dot.idle { background-color: var(--brand-blue); box-shadow: 0 0 5px rgba(31, 111, 235, 0.45); }
     .status-dot.standby { background-color: #d29922; box-shadow: 0 0 5px rgba(210, 153, 34, 0.4); }
     .status-dot.off { background-color: #8c959f; box-shadow: none; }
 
@@ -116,6 +117,14 @@
     .perm-resolved-badge.approved { background-color: #dafbe1; color: #1a7f37; border: 1px solid #aceebb; }
     .perm-resolved-badge.denied { background-color: #ffebe9; color: #cf222e; border: 1px solid #ff8182; }
 
+    /* Listener Idle Banner Card */
+    .card.listener-card { background-color: var(--bg-surface); border: 1px solid var(--border-color); border-left: 3px solid var(--brand-blue); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); animation: fadeIn 0.18s ease-out; }
+    .listener-prompt-row { display: flex; align-items: center; gap: 8px; background-color: var(--bg-pill); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 7px 10px; }
+    .listener-prompt-code { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.78rem; color: var(--text-main); word-break: break-word; }
+    .btn-copy-prompt { background-color: var(--brand-blue); color: #ffffff; border: none; border-radius: 6px; padding: 5px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+    .btn-copy-prompt:active { transform: scale(0.95); background-color: var(--brand-blue-hover); }
+    .listener-note { font-size: 0.76rem; color: var(--text-muted); }
+
     /* Standby Mode Card & Wake Action */
     .card.standby-card { background-color: var(--bg-surface); border: 1px solid var(--border-color); border-left: 3px solid #d29922; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); animation: fadeIn 0.18s ease-out; }
     .standby-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
@@ -131,10 +140,13 @@
     .floating-queue-container { display: none; flex-direction: column; gap: 6px; margin-bottom: 8px; animation: slideUp 0.18s ease-out; }
     @keyframes slideUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
     .floating-queue-card { background-color: var(--bg-surface); border: 1px solid var(--border-color); border-left: 3px solid #d4a72c; border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
-    .floating-queue-header { display: flex; align-items: center; justify-content: space-between; }
+    .floating-queue-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .floating-queue-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .floating-queue-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 600; color: #9a6700; background-color: #fff8c5; padding: 2px 7px; border-radius: 999px; border: 1px solid #d4a72c44; }
     [data-theme="dark"] .floating-queue-badge { color: #f0c654; background-color: #382e16; border-color: #7d6320; }
     .floating-queue-hint { font-size: 0.7rem; color: var(--text-dim); }
+    .floating-queue-remove { background: transparent; border: none; color: var(--text-dim); font-size: 0.95rem; line-height: 1; padding: 2px 6px; border-radius: 6px; cursor: pointer; flex-shrink: 0; }
+    .floating-queue-remove:hover { background-color: var(--bg-subtle); color: var(--stop-red); }
     .floating-queue-text { font-size: 0.84rem; color: var(--text-main); white-space: pre-wrap; word-break: break-word; max-height: 60px; overflow-y: auto; }
 
     .processing-bar {
@@ -287,17 +299,79 @@
     const floatingQueueContainer = document.getElementById('floating-queue-container');
 
     let isAgentWorking = false;
+    let isListenerActive = false;
     let isIntentionalShutdown = false;
     let selectedPermOption = {};
     let activeStepsContainer = null;
     let queuedPromptsList = [];
     let companionMode = 'active';
+    const LISTENER_PROMPT_TEXT = 'Listen for my mobile companion prompts and keep the listener active.';
+
+    function renderHeaderStatus() {
+      if (isIntentionalShutdown) {
+        statusDot.className = 'status-dot off';
+        statusText.innerText = 'Offline';
+        return;
+      }
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      if (companionMode === 'standby') {
+        statusDot.className = 'status-dot standby';
+        statusText.innerText = 'Standby';
+      } else if (isListenerActive || isAgentWorking) {
+        statusDot.className = 'status-dot online';
+        statusText.innerText = 'Connected';
+      } else {
+        statusDot.className = 'status-dot idle';
+        statusText.innerText = 'Ready · Listener Idle';
+      }
+    }
+
+    function copyListenerPrompt() {
+      const btn = document.getElementById('btn-copy-listener');
+      const markCopied = () => {
+        if (btn) {
+          btn.innerText = 'Copied!';
+          setTimeout(() => { btn.innerText = 'Copy'; }, 1800);
+        }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(LISTENER_PROMPT_TEXT).then(markCopied).catch(() => {});
+      }
+    }
+
+    function syncListenerIdleCard() {
+      const existing = document.getElementById('listener-idle-card');
+      const shouldShow = !isIntentionalShutdown && companionMode === 'active' && !isListenerActive && !isAgentWorking;
+      if (shouldShow) {
+        if (!existing) {
+          const card = document.createElement('div');
+          card.id = 'listener-idle-card';
+          card.className = 'card listener-card';
+          card.innerHTML = `
+            <div class="card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="#1f6feb"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+              <span>Start Listener in Antigravity Chat</span>
+            </div>
+            <div class="card-body">Your device is connected to the Companion daemon, but no desktop Antigravity chat is listening yet. Run this prompt once in desktop chat:</div>
+            <div class="listener-prompt-row">
+              <span class="listener-prompt-code">${escapeHtml(LISTENER_PROMPT_TEXT)}</span>
+              <button id="btn-copy-listener" class="btn-copy-prompt" onclick="copyListenerPrompt()">Copy</button>
+            </div>
+            <div class="listener-note">Any message you send here now will stay safely in the queue and run as soon as the listener starts.</div>
+          `;
+          feed.appendChild(card);
+          feed.scrollTop = feed.scrollHeight;
+        }
+      } else if (existing) {
+        existing.remove();
+      }
+    }
 
     function setCompanionMode(mode) {
       companionMode = mode;
       if (mode === 'standby') {
-        statusDot.className = 'status-dot standby';
-        statusText.innerText = 'Standby';
         hideProcessing();
         isAgentWorking = false;
 
@@ -329,8 +403,6 @@
           feed.scrollTop = feed.scrollHeight;
         }
       } else {
-        statusDot.className = 'status-dot online';
-        statusText.innerText = 'Connected';
         const standbyCard = document.getElementById('standby-card');
         if (standbyCard) {
           standbyCard.remove();
@@ -341,13 +413,15 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="#1a7f37"><path d="M12 2L2 19h20L12 2zm0 4l6.5 11h-13L12 6z"/></svg>
               <span>Companion Mode Activated</span>
             </div>
-            <div class="card-body">Desktop permissions are active. Your companion is synchronized and ready for instructions.</div>
+            <div class="card-body">Desktop permissions are active. Your companion is synchronized.</div>
             <div class="card-time">${formatTime()}</div>
           `;
           feed.appendChild(toast);
           feed.scrollTop = feed.scrollHeight;
         }
       }
+      renderHeaderStatus();
+      syncListenerIdleCard();
     }
 
     function requestActivateCompanion() {
@@ -384,6 +458,10 @@
         return;
       }
 
+      const hintText = isAgentWorking
+        ? 'Runs next after processing'
+        : 'Waiting for desktop chat listener ("Listen on mobile")';
+
       floatingQueueContainer.style.display = 'flex';
       queuedPromptsList.forEach((item, idx) => {
         const card = document.createElement('div');
@@ -391,13 +469,23 @@
         card.id = `queue-card-${item.id}`;
         card.innerHTML = `
           <div class="floating-queue-header">
-            <span class="floating-queue-badge">⏳ Queued (#${idx + 1})</span>
-            <span class="floating-queue-hint">Runs next after processing</span>
+            <div class="floating-queue-meta">
+              <span class="floating-queue-badge">⏳ Queued (#${idx + 1})</span>
+              <span class="floating-queue-hint">${escapeHtml(hintText)}</span>
+            </div>
+            <button class="floating-queue-remove" onclick="cancelQueuedPrompt('${escapeHtml(item.id)}')" title="Remove queued prompt">×</button>
           </div>
           <div class="floating-queue-text">${escapeHtml(item.text)}</div>
         `;
         floatingQueueContainer.appendChild(card);
       });
+    }
+
+    function cancelQueuedPrompt(promptId) {
+      removeFloatingQueuedPrompt(promptId);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'cancel_queued_prompt', id: promptId }));
+      }
     }
 
     function addFloatingQueuedPrompt(prompt) {
@@ -538,6 +626,9 @@
           activeStepsContainer = null;
         }
       }
+      renderHeaderStatus();
+      syncListenerIdleCard();
+      renderFloatingQueue();
     }
 
     function handleActionButton() {
@@ -559,14 +650,17 @@
       const promptId = 'p-' + Date.now();
       ws.send(JSON.stringify({ type: 'prompt', text: text, id: promptId }));
 
-      if (isAgentWorking) {
-        // FLOATED CONDITION: do NOT upload to feed! Put into floating queued container only.
+      if (isAgentWorking || !isListenerActive) {
+        // FLOATED CONDITION: agent is busy OR no listener armed yet -> place in floating queue only
         addFloatingQueuedPrompt({ id: promptId, text: text });
       } else {
-        // Agent is idle: begins processing immediately
+        // Listener is actively waiting and idle: begins processing immediately
+        isListenerActive = false;
         isAgentWorking = true;
         appendUserMessage(text, promptId, false);
         showProcessing('Processing...');
+        renderHeaderStatus();
+        syncListenerIdleCard();
 
         activeStepsContainer = document.createElement('div');
         activeStepsContainer.className = 'steps-container';
@@ -732,8 +826,7 @@
       ws = new WebSocket(wsUrl);
 
       ws.onopen = () => {
-        statusDot.className = 'status-dot online';
-        statusText.innerText = 'Connected';
+        renderHeaderStatus();
       };
 
       ws.onclose = () => {
@@ -798,22 +891,39 @@
           }
 
           if (data.type === 'init_state') {
+            if (typeof data.listener_active === 'boolean') {
+              isListenerActive = data.listener_active;
+            }
             if (data.companion_mode) {
               setCompanionMode(data.companion_mode);
             }
             setAgentState(data.agent_state);
             if (data.queue && Array.isArray(data.queue)) {
               queuedPromptsList = data.queue;
-              // Ensure queued prompts are never in feed
               data.queue.forEach(item => {
                 const existing = document.getElementById(`msg-${item.id}`);
                 if (existing) existing.remove();
               });
               renderFloatingQueue();
             }
+          } else if (data.type === 'listener_state') {
+            isListenerActive = Boolean(data.listener_active);
+            if (data.agent_state) {
+              setAgentState(data.agent_state);
+            } else {
+              renderHeaderStatus();
+              syncListenerIdleCard();
+              renderFloatingQueue();
+            }
           } else if (data.type === 'companion_mode') {
+            if (typeof data.listener_active === 'boolean') {
+              isListenerActive = data.listener_active;
+            }
             setCompanionMode(data.mode);
           } else if (data.type === 'queue_update') {
+            if (typeof data.listener_active === 'boolean') {
+              isListenerActive = data.listener_active;
+            }
             if (data.queue && Array.isArray(data.queue)) {
               queuedPromptsList = data.queue;
               data.queue.forEach(item => {
@@ -823,21 +933,42 @@
               renderFloatingQueue();
             }
           } else if (data.type === 'prompt_queued') {
+            if (typeof data.listener_active === 'boolean') {
+              isListenerActive = data.listener_active;
+            }
+            if (data.agent_state === 'idle') {
+              setAgentState('idle');
+            }
             addFloatingQueuedPrompt(data);
           } else if (data.type === 'prompt_promoted') {
+            isListenerActive = false;
             promoteQueuedPrompt(data);
           } else if (data.type === 'progress_step') {
             addInlineProgressStep(data.step);
           } else if (data.type === 'agent_state') {
+            if (typeof data.listener_active === 'boolean') {
+              isListenerActive = data.listener_active;
+            }
             setAgentState(data.state, data.detail);
           } else if (data.type === 'prompt_status') {
+            if (typeof data.listener_active === 'boolean') {
+              isListenerActive = data.listener_active;
+            }
             if (data.status === 'processing') {
               if (queuedPromptsList.some(p => p.id === data.id)) {
                 promoteQueuedPrompt(data);
               }
             } else if (data.status === 'queued') {
+              if (data.agent_state === 'idle') {
+                setAgentState('idle');
+              }
               addFloatingQueuedPrompt(data);
             }
+          } else if (data.type === 'remote_prompt') {
+            isListenerActive = true;
+            renderHeaderStatus();
+            syncListenerIdleCard();
+            renderFloatingQueue();
           } else if (data.type === 'approval') {
             renderPermissionCard(data);
           } else if (data.type === 'notification') {

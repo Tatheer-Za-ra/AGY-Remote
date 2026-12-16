@@ -65,7 +65,22 @@ async def api_standby_companion():
 
 @app.get("/api/companion/mode")
 async def api_get_companion_mode():
-    return {"mode": bridge.get_companion_mode()}
+    return {
+        "mode": bridge.get_companion_mode(),
+        "listener_active": bridge.listener_active,
+        "agent_state": bridge._agent_state,
+    }
+
+@app.get("/api/pairing")
+async def api_pairing():
+    return {
+        "mode": bridge.get_companion_mode(),
+        "listener_active": bridge.listener_active,
+        "agent_state": bridge._agent_state,
+        "public_url": bridge.public_url or None,
+        "local_url": bridge.local_url or None,
+        "tunnel_error": bridge.tunnel_error,
+    }
 
 @app.post("/api/shutdown")
 async def api_shutdown(payload: dict = {}):
@@ -92,6 +107,8 @@ async def api_agent_state(payload: dict):
 @app.get("/api/state")
 async def api_get_state():
     return {
+        "companion_mode": bridge.get_companion_mode(),
+        "listener_active": bridge.listener_active,
         "agent_state": bridge._agent_state,
         "active_step": bridge._active_step,
         "recent_steps": bridge._recent_steps[-10:],

@@ -3,7 +3,7 @@
 When working with a user who is using the Antigravity Mobile Companion:
 
 1. **Remote-First & Desktop Parity UX**: 
-   - When Companion Mode is active, all major status updates, task completions, and interactive decision prompts must route directly to the mobile PWA.
+   - When Companion Mode is active (`~/.antigravity-companion/.companion_active` exists), all major status updates, task completions, and interactive decision prompts must route directly to the mobile PWA.
    - Maintain strict desktop parity: the mobile UI features an auto-expanding multiline input, Enter key for newlines, separate Send/Queue button, and dedicated Stop control.
 
 2. **Sequential Turn Ordering**:
@@ -24,6 +24,6 @@ When working with a user who is using the Antigravity Mobile Companion:
    - Clean up single-use grants immediately after tool execution via `PostToolUse`.
    - When Companion Mode is turned OFF, automatically revert all companion grants to restore standard workstation review.
 
-5. **Performance & Low-Latency Pipeline**:
-   - Use the fast-path local marker check (`.companion_active`) to test Companion Mode status in 0.01ms rather than issuing HTTP requests on every tool execution.
-   - Keep the mobile prompt listener active in the background without redundant polling loops.
+5. **Auto-Rearm Listener & Queue Check**:
+   - Check `~/.antigravity-companion/.companion_active` using the fast-path local marker check (0.01ms).
+   - Once the user enables remote/mobile mode in a session (or sends a prompt while Companion Mode is ON), check `/api/state` (or call `mobile_remote_turn`) so any queued mobile prompts are picked up immediately, and automatically re-arm `mobile_remote_turn` (or background `mobile_listener.py`) at the end of every turn while Companion Mode remains active—so the user only has to start the listener once per session or restart.
