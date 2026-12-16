@@ -134,6 +134,8 @@ Install Antigravity Mobile Companion
 └────────────────────────────────────────────────────────────────┘
 ```
 
+> **Workspace Boundary Note:** Antigravity IDE enforces workspace boundaries at the IDE host level for paths outside your open workspace. Companion Mode surfaces outside-workspace file requests on mobile with a **"No — stay inside current workspace"** option so unattended sessions don't hang silently; for fully unattended AFK runs, keep tasks scoped to folders added to your open workspace.
+
 ---
 
 ## 📄 License

@@ -13,11 +13,11 @@ To provide a seamless remote experience with desktop parity and zero desktop pop
 
 ### 1. When Companion Mode is ACTIVE (Remote Session Active):
 - **Automated Communication**: All internal companion infrastructure (`mobile_listener.py`, `gate.log`, `tasklist`, `netstat`, `git`) is automatically allowed without desktop popups or mobile spam.
-- **Mobile Touch Redirection**: Any ungranted terminal commands or sensitive file accesses (`.env`, certificates) are redirected directly to the user's phone screen with the 4 standard desktop options:
+- **Mobile Touch Redirection**: Any ungranted terminal commands, sensitive file accesses (`.env`, certificates), or outside-workspace file paths are redirected to the user's phone screen (with an option on outside-workspace requests to keep work inside the current workspace so unattended sessions don't block on IDE workspace-boundary prompts).
   1. `Yes, allow this time`
   2. `Yes, and always allow in this conversation`
   3. `Yes, and always allow`
-  4. `No (tell the agent what to do instead)`
+  4. `No (tell the agent what to do instead)` / `No — stay inside current workspace`
 - **Dynamic Grant Injection**: Approved decisions inject directly into `~/.gemini/config/config.json` before execution, ensuring **zero desktop popups** on the physical monitor.
 - **Single-Use Auto-Cleanup**: The `PostToolUse` lifecycle hook immediately cleans single-use grants after tool execution.
 

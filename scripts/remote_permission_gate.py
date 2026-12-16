@@ -55,6 +55,53 @@ def is_sensitive_file(file_path: str) -> bool:
         return True
     return False
 
+
+def _get_workspace_roots(payload: dict) -> list[Path]:
+    roots: list[Path] = []
+    for key in ("workspaceRoots", "workspace_roots", "workspaces"):
+        val = payload.get(key)
+        if isinstance(val, list):
+            for item in val:
+                if isinstance(item, str) and item.strip():
+                    try:
+                        roots.append(Path(item).resolve())
+                    except Exception:
+                        pass
+    for key in ("workspaceRoot", "workspace_root", "cwd", "workingDirectory"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            try:
+                roots.append(Path(val).resolve())
+            except Exception:
+                pass
+    if not roots:
+        cwd_resolved = Path.cwd().resolve()
+        if cwd_resolved != PROJECT_ROOT.resolve():
+            roots.append(cwd_resolved)
+    return roots
+
+
+def is_outside_workspace(file_path: str, payload: dict) -> bool:
+    if not file_path:
+        return False
+    roots = _get_workspace_roots(payload)
+    if not roots:
+        return False
+    try:
+        p = Path(file_path)
+        resolved = p.resolve() if p.is_absolute() else (roots[0] / p).resolve()
+    except Exception:
+        return False
+
+    internal_dirs = [
+        STATE_DIR.resolve(),
+        PROJECT_ROOT.resolve(),
+        (Path.home() / ".gemini" / "antigravity" / "brain").resolve(),
+    ]
+    if any(resolved == d or resolved.is_relative_to(d) for d in internal_dirs):
+        return False
+    return not any(resolved == r or resolved.is_relative_to(r) for r in roots)
+
 def emit_user_progress(tool_name: str, args: dict):
     """Emits clean, high-level task progress for the end user on mobile (skips internal companion noise)."""
     try:
@@ -156,27 +203,40 @@ def main():
         # 4. Handle File Access Tools (read_file, write_file, edit_file)
         if tool_name in ["read_file", "write_file", "edit_file"]:
             file_path = args.get("Path", "").strip()
-            
-            # Non-sensitive project files are auto-allowed silently
-            if not is_sensitive_file(file_path):
+            sensitive = is_sensitive_file(file_path)
+            external = is_outside_workspace(file_path, payload)
+
+            # Non-sensitive in-workspace project files are auto-allowed silently
+            if not sensitive and not external:
                 print(json.dumps({"decision": "allow"}))
                 return
 
-            # Check if this sensitive file is already granted
+            # Check if this sensitive or external file is already granted
             file_variants = build_file_grant_variants(file_path)
             if any(v in current_grants for v in file_variants) or is_granted_for_session(conv_id, file_path, is_file=True):
                 print(json.dumps({"decision": "allow"}))
                 return
 
-            # Route sensitive file request to MOBILE
-            log(f"Routing sensitive file permission request to mobile: {file_path}")
-            title_text = "Allow read access to this path?" if tool_name == "read_file" else "Allow access to this path?"
-            options = [
-                "1  Yes, allow this time",
-                "2  Yes, and always allow in this conversation",
-                "3  Yes, and always allow",
-                "4  No (tell the agent what to do instead)"
-            ]
+            # Route sensitive or outside-workspace file request to MOBILE
+            reason_tag = "sensitive" if sensitive else "outside-workspace"
+            log(f"Routing {reason_tag} file permission request to mobile: {file_path}")
+            if sensitive:
+                title_text = "Allow read access to this path?" if tool_name == "read_file" else "Allow access to this path?"
+                options = [
+                    "1  Yes, allow this time",
+                    "2  Yes, and always allow in this conversation",
+                    "3  Yes, and always allow",
+                    "4  No (tell the agent what to do instead)"
+                ]
+            else:
+                verb = "read" if tool_name == "read_file" else "access"
+                title_text = f"Allow outside-workspace {verb}? (Desktop trust may also be needed)"
+                options = [
+                    "1  Yes, allow this time",
+                    "2  Yes, and always allow in this conversation",
+                    "3  Yes, and always allow",
+                    "4  No — stay inside current workspace"
+                ]
             try:
                 resp = httpx.post(
                     f"{DAEMON_URL}/api/ask",
@@ -207,6 +267,9 @@ def main():
                     elif lower_decision.startswith("3") or "always allow" in lower_decision:
                         grant_allow_always(file_path, is_file=True)
                         print(json.dumps({"decision": "allow"}))
+                        return
+                    elif not sensitive and external:
+                        print(json.dumps({"decision": "deny", "reason": "User is remote; keep file access inside the current workspace to avoid desktop boundary prompts."}))
                         return
                     else:
                         print(json.dumps({"decision": "deny", "reason": f"File access denied on mobile ({raw_decision})"}))
