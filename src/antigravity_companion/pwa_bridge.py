@@ -22,7 +22,6 @@ class PWABridge:
         self._active_step: Optional[dict] = None
         self._agent_state: str = "idle"  # idle | thinking | working
         self.public_url: str = ""
-        self.local_url: str = ""
         self.tunnel_error: Optional[str] = None
 
     @property

@@ -1,8 +1,9 @@
 import os
+import io
 import json
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from .config import config
 from .pwa_bridge import bridge
 
@@ -79,9 +80,23 @@ async def api_pairing():
         "listener_active": bridge.listener_active,
         "agent_state": bridge._agent_state,
         "public_url": bridge.public_url or None,
-        "local_url": bridge.local_url or None,
         "tunnel_error": bridge.tunnel_error,
     }
+
+
+@app.get("/api/pairing/qr.svg")
+async def api_pairing_qr():
+    if not bridge.public_url:
+        raise HTTPException(status_code=503, detail="Remote tunnel URL is not active yet.")
+    try:
+        import qrcode
+        import qrcode.image.svg
+        img = qrcode.make(bridge.public_url, image_factory=qrcode.image.svg.SvgPathImage, box_size=8, border=2)
+        buf = io.BytesIO()
+        img.save(buf)
+        return Response(content=buf.getvalue(), media_type="image/svg+xml")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate QR code: {e}")
 
 @app.post("/api/shutdown")
 async def api_shutdown(payload: dict = {}):

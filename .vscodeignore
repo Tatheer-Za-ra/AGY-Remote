@@ -10,3 +10,4 @@
 scripts/gate.log
 tests/**
 *.vsix
+scripts/package_vsix.py

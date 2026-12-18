@@ -1,12 +1,12 @@
 # Antigravity Mobile Companion 📱
 
-[![Antigravity Plugin](https://img.shields.io/badge/Antigravity-Plugin%20v1.0.4-blue.svg)](https://github.com/Tatheer-Za-ra/AGY-Remote)
+[![Open VSX Version](https://img.shields.io/open-vsx/v/tatheerzahra/antigravity-mobile-companion?label=Open%20VSX&color=blue)](https://open-vsx.org/extension/tatheerzahra/antigravity-mobile-companion)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
-A secure, production-grade Mobile Companion & Remote Control Progressive Web App (PWA) and Official Plugin for **Google Antigravity IDE**.
+A zero-config Mobile Companion & Remote Control Progressive Web App (PWA) for **Google Antigravity IDE**, powered by **Cloudflare Quick Tunnel**.
 
-Control your active desktop Antigravity IDE workspace, monitor tasks, receive instant notifications, review execution requests, and prompt your desktop agent directly from your phone — with **ZERO required clicks on the desktop screen**.
+Control your active desktop Antigravity IDE workspace, monitor progress, review execution requests, and prompt your desktop agent straight from your phone—with **no Ngrok account, no API tokens, and no `.env` setup required**.
 
 ---
 
@@ -18,99 +18,100 @@ Control your active desktop Antigravity IDE workspace, monitor tasks, receive in
 
 ## ✨ Key Features
 
-- **Bidirectional Control with Desktop Parity**: Send prompts, queue instructions, and follow up directly from your smartphone with continuous processing status and separate stop controls.
-- **Dynamic Two-State Permission Gate**:
-  - **Companion Mode Active**: Internal companion commands are automatically granted in `config.json`. Ungranted commands and sensitive file accesses pause desktop execution and broadcast an interactive card with 4 touch options directly to your mobile screen.
-  - **Zero Desktop Popups**: When you approve on mobile, the grant dynamically injects into the IDE's configuration before execution. Single-use grants are automatically cleaned up immediately after tool execution via `PostToolUse`.
-  - **Standby Mode**: Seamless low-power dormancy. Desktop permissions revert to standard workstation review while the tunnel stays alive.
-- **Interactive 4-Option Mobile Approvals**:
-  1. `Yes, allow this time` (Single-use execution)
-  2. `Yes, and always allow in this conversation` (Session-scoped)
-  3. `Yes, and always allow` (Permanent allowlist)
-  4. `No (tell the agent what to do instead)` (Immediate block with custom guidance)
-- **One-Tap Mobile Wakeup**: When in Standby, wake up Companion Mode at any time with a single tap on `[ ⚡ Turn On Companion Mode ]`, or simply type and send a prompt to wake it automatically!
-- **Strict Floating Queue**: Prompts sent while the desktop agent is busy remain in a floating card above the input bar and are promoted sequentially only after the active turn response is delivered.
-- **Persistent Remote Tunnels**: Built-in support for authenticated **Ngrok** persistent tunnels as well as Cloudflare and local LAN Wi-Fi access.
-- **Audio & Haptic Feedback**: Synthesized Web Audio alert chimes and `navigator.vibrate` haptic pulses alert you when your attention is required.
-- **Standalone PWA**: Installable as a native full-screen app on iOS Safari and Android Chrome with zero third-party messaging apps required (no Telegram, no Discord, no VPN).
+- **Zero-Config Remote Access (Cloudflare Quick Tunnel):** Automatically creates a fresh encrypted `https://*.trycloudflare.com` pairing link and scannable **QR code** every session—no account sign-up or token configuration needed.
+- **Bidirectional Control with Desktop Parity:** Send prompts, queue follow-up instructions, and monitor live step progress directly from your mobile browser with dedicated Stop controls.
+- **Clear Listener & Queue Status:** Both the IDE status bar (`Offline` / `Standby` / `Listener Idle` / `Live`) and mobile interface tell you immediately when the chat listener is waiting and let you copy the 1-line listener prompt (`Listen for my mobile companion prompts and keep the listener active.`) in one tap.
+- **Dynamic Two-State Permission Gate:**
+  - **Companion Mode Active:** Safe companion commands run silently while ungranted commands, sensitive files (`.env`, keys), and outside-workspace paths route to interactive 4-option touch cards on your phone.
+  - **Outside-Workspace Guardrail:** Outside-workspace requests clearly warn if desktop confirmation would also be needed and include a **`No — stay inside current workspace`** option so unattended remote runs never freeze on a desktop popup.
+  - **Standby Mode:** Pause remote approvals anytime while keeping your tunnel alive; desktop permissions immediately revert to standard review.
+- **Strict Floating Queue:** Prompts sent while the agent is busy stay in a floating queue card (with a `×` cancel button) and promote sequentially only after the current turn response is delivered.
+- **Audio & Haptic Alerts:** Synthesized Web Audio chimes and vibration alerts notify you on mobile whenever an approval or response arrives.
 
 ---
 
-## 📦 Plugin Architecture
+## 🚀 How to Use (End Users)
+
+### Prerequisites
+- **Google Antigravity IDE**
+- **Python 3.10+** available on your `PATH` *(required Python packages install automatically into a local `.venv` on first launch if not already present)*
+
+### 1. Install the Extension
+Install **Antigravity Mobile Companion** from Open VSX / Antigravity Extensions.
+
+### 2. Start Companion Mode
+1. Click **`Companion: Offline`** in the bottom-right status bar of Antigravity IDE.
+2. Select **`Start Companion Mode`**.
+   - On first run, the daemon automatically prepares its Python dependencies and launches a **Cloudflare Quick Tunnel**.
+3. Click **`Show Pairing URL & QR`** from the status bar menu and scan the **QR code** with your phone camera (or copy/open the pairing link).
+
+### 3. Connect Your Active Chat (One-Time Per Session)
+1. Click **`Copy "Listen on mobile" Prompt`** in the status bar menu (or tap **Copy** on the mobile banner).
+2. Paste it into your active Antigravity chat once and press **Enter**:
+   ```text
+   Listen for my mobile companion prompts and keep the listener active.
+   ```
+3. The status bar switches to **`Companion: Live`**, and the agent automatically re-arms the mobile listener after every turn while Companion Mode stays active.
+
+> **Note on Quick Tunnel URLs:** Cloudflare Quick Tunnels generate a fresh private URL on each daemon restart. Just scan the new QR code (or click **Show Pairing URL & QR**) at the start of a new session.
+
+---
+
+## 📦 Architecture
 
 ```text
 AGY-Remote/
-├── extension.js                        # VS Code / Antigravity IDE extension entry point
-├── package.json                        # Extension manifest (v1.0.2)
+├── extension.js                        # IDE status bar, menu, and QR pairing Webview
+├── package.json                        # Extension manifest & commands
 ├── plugin.json                         # Antigravity plugin manifest
-├── pyproject.toml                      # Python package & CLI definition
+├── pyproject.toml                      # Python package & dependencies
 ├── mcp_config.json                     # Bundled MCP server configuration
 ├── hooks.json                          # PreToolUse & PostToolUse lifecycle hooks
-├── run_companion.py                    # Companion server & tunnel launcher
+├── run_companion.py                    # Zero-config daemon + dependency bootstrap + QR output
+├── shutdown_companion.py               # Standby & clean shutdown handler
+├── mobile_listener.py                  # Background remote turn listener
+├── run_remote_turn.py                  # Single-turn remote prompt helper
 ├── .github/workflows/publish.yml       # Automated Open VSX release workflow
-├── assets/logo.svg                     # Vector & PNG extension icon
+├── assets/logo.svg                     # Extension vector logo
 ├── rules/
-│   └── AGENTS.md                       # Zero-popup permission and queue separation rules
+│   └── AGENTS.md                       # Zero-popup permission, queue & auto-rearm rules
 ├── skills/
 │   └── mobile-companion/
-│       └── SKILL.md                    # Operational documentation and tool definitions
+│       └── SKILL.md                    # Companion operational skill guide
 ├── scripts/
 │   ├── remote_permission_gate.py       # PreToolUse gate & mobile router
 │   ├── remote_post_tool.py             # PostToolUse cleanup & step emitter
-│   ├── run_gate.bat                    # Portable Windows runner
+│   ├── package_vsix.py                 # VSIX packager (strips GitHub-only Demo section)
+│   ├── run_gate.bat                    # Portable Windows gate runner
 │   └── run_post_tool.bat               # Portable Windows cleanup runner
 └── src/antigravity_companion/
     ├── web/
     │   ├── index.html                  # Desktop-parity responsive PWA
     │   └── manifest.json               # PWA web app manifest
-    ├── server.py                       # MCP server & lifecycle entrypoint
-    ├── web_server.py                   # FastAPI PWA & API endpoints
+    ├── server.py                       # MCP server entrypoint
+    ├── web_server.py                   # FastAPI PWA, pairing & QR SVG endpoints
     ├── pwa_bridge.py                   # WebSocket & FIFO queue orchestrator
     ├── permissions.py                  # Dynamic config.json grant manager
-    ├── security.py                     # Token & request validation
-    ├── tunnel.py                       # Ngrok & Cloudflare tunnel manager
-    ├── formatter.py                    # Message & diff formatting utilities
-    ├── bot.py                          # Companion bot client
-    └── config.py                       # Runtime configuration
+    ├── tunnel.py                       # Cloudflare Quick Tunnel lifecycle manager
+    └── config.py                       # Shared state & runtime configuration
 ```
 
 ---
 
-## 🚀 Installation & Quick Start
+## 🛠️ Developer / Local Source Setup
 
-### Option A: Install from Antigravity Extensions Catalog
-In Antigravity IDE, open the Customizations / Extensions view or chat:
-```text
-Install Antigravity Mobile Companion
+```bash
+git clone https://github.com/Tatheer-Za-ra/AGY-Remote.git
+cd AGY-Remote
+pip install -e .
+python run_companion.py
 ```
 
-### Option B: Local / Development Setup
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/Tatheer-Za-ra/AGY-Remote.git
-   cd AGY-Remote
-   ```
+Package locally into a `.vsix` using:
 
-2. **Install dependencies:**
-   ```bash
-   pip install -e .
-   ```
-
-3. **Configure Environment:**
-   Copy `.env.example` to `.env` and set your optional Ngrok authtoken and secure token:
-   ```bash
-   cp .env.example .env
-   ```
-
-4. **Start Companion Mode:**
-   ```bash
-   python run_companion.py
-   ```
-
-5. **Connect on Mobile:**
-   Open the displayed pairing URL on your smartphone browser (or add to home screen as PWA):
-   - **Remote 4G/5G**: `https://<your-subdomain>.ngrok-free.dev/?token=agy_remote_secure_key`
-   - **Local Wi-Fi**: `http://<your-lan-ip>:8765/?token=agy_remote_secure_key`
+```bash
+npm run package
+```
 
 ---
 
@@ -121,11 +122,11 @@ Install Antigravity Mobile Companion
 │ 📱 Mobile Companion Mode Active                                │
 │                                                                │
 │ 1. Companion Infra & Diagnostics: Auto-allowed (0 mobile buzz) │
-│ 2. Command Execution Requests: Routed to Mobile Screen         │
+│ 2. Ungranted Commands / Sensitive / External Files -> Mobile   │
 │    [ 1. Yes, allow this time                         ]         │
 │    [ 2. Yes, and always allow in this conversation  ]         │
 │    [ 3. Yes, and always allow                        ]         │
-│    [ 4. No (tell the agent what to do instead)       ]         │
+│    [ 4. No (or stay inside current workspace)        ]         │
 │                                                                │
 │ 3. Mobile decision injects dynamically into config.json        │
 │ 4. Desktop IDE executes command with 0 desktop dialog popups   │
@@ -134,10 +135,10 @@ Install Antigravity Mobile Companion
 └────────────────────────────────────────────────────────────────┘
 ```
 
-> **Workspace Boundary Note:** Antigravity IDE enforces workspace boundaries at the IDE host level for paths outside your open workspace. Companion Mode surfaces outside-workspace file requests on mobile with a **"No — stay inside current workspace"** option so unattended sessions don't hang silently; for fully unattended AFK runs, keep tasks scoped to folders added to your open workspace.
+> **Workspace Boundary Note:** Antigravity IDE enforces workspace boundaries at the IDE host level for paths outside your open workspace. Companion Mode surfaces outside-workspace file requests on mobile with a **"No — stay inside current workspace"** option so unattended sessions don't hang silently; for fully unattended AFK runs, keep tasks scoped to folders inside your open workspace.
 
 ---
 
 ## 📄 License
 
-MIT © [Tatheer Zahra](https://github.com/Tatheer-Za-ra)
+MIT © [Tatheer Zahra](https://github.com/Tatheer-Za-ra) — see [LICENSE](LICENSE).

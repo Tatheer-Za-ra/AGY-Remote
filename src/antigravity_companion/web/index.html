@@ -719,7 +719,7 @@
       });
 
       const title = item.title || 'Allow read access to this path?';
-      const target = item.target || item.question || '';
+      const target = (item.target || item.question || '').trim() || '(no details provided)';
       const noteHtml = item.note ? `<div class="perm-note-box">${escapeHtml(item.note)}</div>` : '';
 
       card.innerHTML = `
@@ -973,16 +973,31 @@
             renderHeaderStatus();
             syncListenerIdleCard();
             renderFloatingQueue();
+            if (data.prompt_context && data.prompt_context.trim()) {
+              const card = document.createElement('div');
+              card.className = 'card agent-msg';
+              card.innerHTML = `
+                <div class="card-title">Agent Waiting for Instruction</div>
+                <div class="card-body">${escapeHtml(data.prompt_context.trim())}</div>
+                <div class="card-time">${formatTime()}</div>
+              `;
+              feed.appendChild(card);
+              feed.scrollTop = feed.scrollHeight;
+            }
           } else if (data.type === 'approval') {
             renderPermissionCard(data);
           } else if (data.type === 'notification') {
+            const titleText = (data.title || '').trim();
+            const msgText = (data.message || '').trim();
+            const codeText = (data.code || '').trim();
+            if (!titleText && !msgText && !codeText) return;
             playChime();
             const card = document.createElement('div');
             card.className = 'card agent-msg';
             card.innerHTML = `
-              <div class="card-title">${escapeHtml(data.title)}</div>
-              <div class="card-body">${escapeHtml(data.message)}</div>
-              ${data.code ? `<div class="perm-code-box">${escapeHtml(data.code)}</div>` : ''}
+              <div class="card-title">${escapeHtml(titleText || 'Update')}</div>
+              ${msgText ? `<div class="card-body">${escapeHtml(msgText)}</div>` : ''}
+              ${codeText ? `<div class="perm-code-box">${escapeHtml(codeText)}</div>` : ''}
               <div class="card-time">${formatTime()}</div>
             `;
             feed.appendChild(card);

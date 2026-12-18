@@ -4,20 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 
+const DEFAULT_PORT = 8765;
 const LISTENER_PROMPT = 'Listen for my mobile companion prompts and keep the listener active.';
 let statusBarItem;
-
-function getSettings() {
-    const cfg = vscode.workspace.getConfiguration('antigravity.companion');
-    return {
-        port: Number(cfg.get('port', 8765)) || 8765,
-        enableTunnel: cfg.get('enableTunnel', true),
-        tunnelProvider: String(cfg.get('tunnelProvider', 'ngrok') || 'ngrok'),
-        ngrokAuthtoken: String(cfg.get('ngrokAuthtoken', '') || '').trim(),
-        ngrokDomain: String(cfg.get('ngrokDomain', '') || '').trim(),
-        secretToken: String(cfg.get('secretToken', '') || '').trim()
-    };
-}
+let qrPanel = null;
 
 function resolveCompanionRoot(context, scriptName) {
     const workspaceFolders = vscode.workspace.workspaceFolders;
@@ -43,41 +33,30 @@ function getPythonCmd(root) {
     return 'python';
 }
 
-function buildDaemonEnv(root) {
-    const s = getSettings();
-    const env = {
-        PLUGIN_ROOT: root,
-        COMPANION_PORT: String(s.port),
-        ENABLE_TUNNEL: s.enableTunnel ? 'true' : 'false',
-        TUNNEL_PROVIDER: s.tunnelProvider
-    };
-    if (s.ngrokAuthtoken) env.NGROK_AUTHTOKEN = s.ngrokAuthtoken;
-    if (s.ngrokDomain) env.NGROK_DOMAIN = s.ngrokDomain;
-    if (s.secretToken) env.COMPANION_SECRET_TOKEN = s.secretToken;
-    return env;
-}
-
-function httpJson(method, urlPath, timeoutMs = 1500) {
-    const { port } = getSettings();
+function httpRequest(method, urlPath, timeoutMs = 1500) {
     return new Promise((resolve) => {
         const req = http.request(
-            { host: '127.0.0.1', port, path: urlPath, method, timeout: timeoutMs },
+            { host: '127.0.0.1', port: DEFAULT_PORT, path: urlPath, method, timeout: timeoutMs },
             (res) => {
                 let data = '';
                 res.on('data', (chunk) => { data += chunk; });
-                res.on('end', () => {
-                    try {
-                        resolve({ status: res.statusCode, body: JSON.parse(data) });
-                    } catch {
-                        resolve({ status: res.statusCode, body: null });
-                    }
-                });
+                res.on('end', () => resolve({ status: res.statusCode, text: data }));
             }
         );
         req.on('error', () => resolve(null));
         req.on('timeout', () => { req.destroy(); resolve(null); });
         req.end();
     });
+}
+
+async function httpJson(method, urlPath, timeoutMs = 1500) {
+    const res = await httpRequest(method, urlPath, timeoutMs);
+    if (!res) return null;
+    try {
+        return { status: res.status, body: JSON.parse(res.text) };
+    } catch {
+        return { status: res.status, body: null };
+    }
 }
 
 async function fetchCompanionState() {
@@ -90,7 +69,6 @@ async function fetchCompanionState() {
         listener_active: Boolean(res.body.listener_active),
         agent_state: res.body.agent_state || 'idle',
         public_url: res.body.public_url || null,
-        local_url: res.body.local_url || null,
         tunnel_error: res.body.tunnel_error || null
     };
 }
@@ -112,7 +90,7 @@ function updateStatusBar(state) {
             statusBarItem.tooltip = 'Antigravity Mobile Companion is LIVE and listening for mobile prompts.\nClick for controls.';
         } else {
             statusBarItem.text = '$(device-mobile) Companion: Listener Idle';
-            statusBarItem.tooltip = 'Companion daemon is online, but no Antigravity chat is listening yet.\nClick to copy the "Listen on mobile" prompt and paste it in chat.';
+            statusBarItem.tooltip = 'Companion daemon is online, but no Antigravity chat is listening yet.\nClick to copy the "Listen on mobile" prompt or scan the QR code.';
         }
     } else {
         statusBarItem.text = '$(device-mobile) Companion: Offline';
@@ -135,11 +113,11 @@ async function promptToArmListener() {
     const action = await vscode.window.showInformationMessage(
         'Mobile Companion is online. Paste the listener prompt into your Antigravity chat once to start receiving mobile prompts:',
         'Copy "Listen on mobile" Prompt',
-        'Show Pairing URL'
+        'Show Pairing URL & QR'
     );
     if (action === 'Copy "Listen on mobile" Prompt') {
         vscode.commands.executeCommand('antigravity.companion.copyListenerPrompt');
-    } else if (action === 'Show Pairing URL') {
+    } else if (action === 'Show Pairing URL & QR') {
         vscode.commands.executeCommand('antigravity.companion.showQR');
     }
 }
@@ -156,12 +134,105 @@ function spawnDaemon(context) {
     const terminal = vscode.window.createTerminal({
         name: 'Antigravity Companion',
         cwd: root,
-        env: buildDaemonEnv(root)
+        env: { PLUGIN_ROOT: root }
     });
     terminal.show();
     terminal.sendText(`${pythonCmd} "${runScript}"`);
-    vscode.window.showInformationMessage('Starting Antigravity Mobile Companion daemon...');
-    setTimeout(() => promptToArmListener(), 4000);
+    vscode.window.showInformationMessage('Starting Antigravity Mobile Companion via Cloudflare Quick Tunnel...');
+    setTimeout(() => promptToArmListener(), 5000);
+}
+
+function escapeHtml(value) {
+    return String(value || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function buildQrHtml(publicUrl, svgMarkup) {
+    const safeUrl = escapeHtml(publicUrl);
+    const qrBlock = svgMarkup
+        ? `<div class="qr-wrap">${svgMarkup}</div>`
+        : '<p class="muted">QR preview unavailable — copy or open the link below.</p>';
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 24px;
+      display: flex;
+      justify-content: center;
+      color: var(--vscode-foreground);
+      background: var(--vscode-editor-background);
+    }
+    .card {
+      max-width: 440px;
+      width: 100%;
+      border: 1px solid var(--vscode-panel-border);
+      border-radius: 12px;
+      padding: 22px;
+      text-align: center;
+    }
+    h2 { margin: 0 0 8px; font-size: 1.2rem; }
+    .muted { opacity: 0.78; font-size: 0.88rem; margin: 0 0 18px; line-height: 1.45; }
+    .qr-wrap {
+      background: #ffffff;
+      padding: 14px;
+      border-radius: 12px;
+      display: inline-block;
+      margin-bottom: 16px;
+    }
+    .qr-wrap svg { width: 220px; height: 220px; display: block; }
+    .url-box {
+      background: var(--vscode-textCodeBlock-background);
+      border: 1px solid var(--vscode-panel-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.78rem;
+      word-break: break-all;
+      margin-bottom: 16px;
+      text-align: left;
+    }
+    .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    button {
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--vscode-button-foreground);
+      background: var(--vscode-button-background);
+    }
+    button.secondary {
+      color: var(--vscode-button-secondaryForeground);
+      background: var(--vscode-button-secondaryBackground);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Antigravity Mobile Companion</h2>
+    <p class="muted">Scan with your phone camera to open your live Cloudflare Quick Tunnel session.</p>
+    ${qrBlock}
+    <div class="url-box">${safeUrl}</div>
+    <div class="actions">
+      <button onclick="post('copy')">Copy URL</button>
+      <button class="secondary" onclick="post('open')">Open in Browser</button>
+      <button class="secondary" onclick="post('copyPrompt')">Copy Listener Prompt</button>
+    </div>
+  </div>
+  <script>
+    const vscode = acquireVsCodeApi();
+    function post(type) { vscode.postMessage({ type }); }
+  </script>
+</body>
+</html>`;
 }
 
 function activate(context) {
@@ -176,22 +247,15 @@ function activate(context) {
 
     const menuCmd = vscode.commands.registerCommand('antigravity.companion.menu', async () => {
         const items = [
-            { label: '$(play) Start Companion Mode', description: 'Enable mobile control or wake from standby', action: 'start' },
+            { label: '$(play) Start Companion Mode', description: 'Launch Cloudflare Quick Tunnel or wake from standby', action: 'start' },
             { label: '$(comment-discussion) Copy "Listen on mobile" Prompt', description: 'Paste in Antigravity chat once to connect mobile prompts', action: 'copyListenerPrompt' },
-            { label: '$(debug-pause) Put into Standby', description: 'Revert desktop permissions while keeping tunnel awake', action: 'standby' },
-            { label: '$(refresh) Restart Companion Daemon', description: 'Reload settings and restart tunnel', action: 'restart' },
-            { label: '$(device-mobile) Show Pairing URL', description: 'Display live remote and local Wi-Fi links', action: 'showQR' },
-            { label: '$(globe) Open Mobile App in Browser', description: 'Launch PWA interface in your default browser', action: 'openPWA' },
-            { label: '$(gear) Companion Settings', description: 'Configure Ngrok token, domain, provider, or port', action: 'settings' }
+            { label: '$(debug-pause) Put into Standby', description: 'Pause remote approvals while keeping tunnel awake', action: 'standby' },
+            { label: '$(device-mobile) Show Pairing URL & QR', description: 'Display scannable QR code and live remote URL', action: 'showQR' },
+            { label: '$(globe) Open Mobile App in Browser', description: 'Launch mobile interface in your browser', action: 'openPWA' }
         ];
         const selection = await vscode.window.showQuickPick(items, { placeHolder: 'Antigravity Mobile Companion Controls' });
         if (!selection) return;
-
-        if (selection.action === 'settings') {
-            vscode.commands.executeCommand('workbench.action.openSettings', 'antigravity.companion');
-        } else {
-            vscode.commands.executeCommand(`antigravity.companion.${selection.action}`);
-        }
+        vscode.commands.executeCommand(`antigravity.companion.${selection.action}`);
     });
 
     const copyListenerPromptCmd = vscode.commands.registerCommand('antigravity.companion.copyListenerPrompt', async () => {
@@ -208,13 +272,10 @@ function activate(context) {
             }
             const action = await vscode.window.showInformationMessage(
                 'Antigravity Mobile Companion is live and listening.',
-                'Show Pairing URL',
-                'Restart Daemon'
+                'Show Pairing URL & QR'
             );
-            if (action === 'Show Pairing URL') {
+            if (action === 'Show Pairing URL & QR') {
                 vscode.commands.executeCommand('antigravity.companion.showQR');
-            } else if (action === 'Restart Daemon') {
-                vscode.commands.executeCommand('antigravity.companion.restart');
             }
             return;
         }
@@ -232,25 +293,13 @@ function activate(context) {
         const root = resolveCompanionRoot(context, 'shutdown_companion.py');
         const pythonCmd = getPythonCmd(root);
         const shutdownScript = path.join(root, 'shutdown_companion.py');
-        exec(`${pythonCmd} "${shutdownScript}"`, { cwd: root, env: { ...process.env, ...buildDaemonEnv(root) } }, (err) => {
+        exec(`${pythonCmd} "${shutdownScript}"`, { cwd: root, env: { ...process.env, PLUGIN_ROOT: root } }, (err) => {
             if (err) {
                 vscode.window.showErrorMessage(`Failed to enter Standby: ${err.message}`);
             } else {
                 vscode.window.showInformationMessage('Companion Mode is now in Standby.');
                 updateStatusBar({ mode: 'standby', listener_active: false, agent_state: 'idle' });
             }
-        });
-    });
-
-    const restartCmd = vscode.commands.registerCommand('antigravity.companion.restart', () => {
-        const root = resolveCompanionRoot(context, 'shutdown_companion.py');
-        const pythonCmd = getPythonCmd(root);
-        const shutdownScript = path.join(root, 'shutdown_companion.py');
-        exec(`${pythonCmd} "${shutdownScript}" --kill`, { cwd: root, env: { ...process.env, ...buildDaemonEnv(root) } }, () => {
-            vscode.window.terminals
-                .filter((t) => t.name === 'Antigravity Companion')
-                .forEach((t) => t.dispose());
-            setTimeout(() => spawnDaemon(context), 800);
         });
     });
 
@@ -267,40 +316,37 @@ function activate(context) {
             return;
         }
 
-        const { public_url: publicUrl, local_url: localUrl, tunnel_error: tunnelError } = state;
-        if (publicUrl) {
-            const action = await vscode.window.showInformationMessage(
-                `Mobile Companion URL:\n${publicUrl}`,
-                'Open in Browser',
-                'Copy Remote URL',
-                ...(localUrl ? ['Copy Local Wi-Fi URL'] : [])
-            );
-            if (action === 'Open in Browser') {
-                vscode.env.openExternal(vscode.Uri.parse(publicUrl));
-            } else if (action === 'Copy Remote URL') {
-                await vscode.env.clipboard.writeText(publicUrl);
-                vscode.window.showInformationMessage('Remote pairing URL copied to clipboard!');
-            } else if (action === 'Copy Local Wi-Fi URL' && localUrl) {
-                await vscode.env.clipboard.writeText(localUrl);
-                vscode.window.showInformationMessage('Local Wi-Fi URL copied to clipboard!');
-            }
+        const { public_url: publicUrl, tunnel_error: tunnelError } = state;
+        if (!publicUrl) {
+            vscode.window.showWarningMessage(`Remote tunnel offline: ${tunnelError || 'Cloudflare Quick Tunnel is still starting. Try again in a moment.'}`);
             return;
         }
 
-        const errDetail = tunnelError || 'No public tunnel URL is active.';
-        const action = await vscode.window.showWarningMessage(
-            `Remote tunnel offline: ${errDetail}`,
-            'Open Settings',
-            ...(localUrl ? ['Open Local Wi-Fi', 'Copy Local URL'] : [])
-        );
-        if (action === 'Open Settings') {
-            vscode.commands.executeCommand('workbench.action.openSettings', 'antigravity.companion');
-        } else if (action === 'Open Local Wi-Fi' && localUrl) {
-            vscode.env.openExternal(vscode.Uri.parse(localUrl));
-        } else if (action === 'Copy Local URL' && localUrl) {
-            await vscode.env.clipboard.writeText(localUrl);
-            vscode.window.showInformationMessage('Local Wi-Fi URL copied to clipboard!');
+        const qrRes = await httpRequest('GET', '/api/pairing/qr.svg', 2000);
+        const svgMarkup = (qrRes && qrRes.status === 200) ? qrRes.text : '';
+
+        if (qrPanel) {
+            qrPanel.reveal(vscode.ViewColumn.One);
+        } else {
+            qrPanel = vscode.window.createWebviewPanel(
+                'antigravityCompanionQR',
+                'Antigravity Mobile Pairing',
+                vscode.ViewColumn.One,
+                { enableScripts: true }
+            );
+            qrPanel.onDidDispose(() => { qrPanel = null; });
+            qrPanel.webview.onDidReceiveMessage(async (msg) => {
+                if (msg.type === 'copy') {
+                    await vscode.env.clipboard.writeText(publicUrl);
+                    vscode.window.showInformationMessage('Pairing URL copied to clipboard!');
+                } else if (msg.type === 'open') {
+                    vscode.env.openExternal(vscode.Uri.parse(publicUrl));
+                } else if (msg.type === 'copyPrompt') {
+                    vscode.commands.executeCommand('antigravity.companion.copyListenerPrompt');
+                }
+            });
         }
+        qrPanel.webview.html = buildQrHtml(publicUrl, svgMarkup);
     });
 
     const openPWACmd = vscode.commands.registerCommand('antigravity.companion.openPWA', async () => {
@@ -316,22 +362,22 @@ function activate(context) {
             return;
         }
 
-        const { public_url: publicUrl, local_url: localUrl, tunnel_error: tunnelError } = state;
-        const target = publicUrl || localUrl;
-        if (!publicUrl && tunnelError) {
-            vscode.window.showWarningMessage(`Remote tunnel offline (${tunnelError}). Opening Local Wi-Fi URL instead.`);
+        if (!state.public_url) {
+            vscode.window.showWarningMessage(`Remote tunnel offline: ${state.tunnel_error || 'Cloudflare Quick Tunnel is not ready yet.'}`);
+            return;
         }
-        if (target) {
-            vscode.env.openExternal(vscode.Uri.parse(target));
-        }
+        vscode.env.openExternal(vscode.Uri.parse(state.public_url));
     });
 
-    context.subscriptions.push(menuCmd, copyListenerPromptCmd, startCmd, standbyCmd, restartCmd, showQRCmd, openPWACmd);
+    context.subscriptions.push(menuCmd, copyListenerPromptCmd, startCmd, standbyCmd, showQRCmd, openPWACmd);
 }
 
 function deactivate() {
     if (statusBarItem) {
         statusBarItem.dispose();
+    }
+    if (qrPanel) {
+        qrPanel.dispose();
     }
 }
 

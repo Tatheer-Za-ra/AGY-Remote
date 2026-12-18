@@ -22,7 +22,7 @@ To provide a seamless remote experience with desktop parity and zero desktop pop
 - **Single-Use Auto-Cleanup**: The `PostToolUse` lifecycle hook immediately cleans single-use grants after tool execution.
 
 ### 2. When Companion Mode is in STANDBY:
-- The daemon server and Ngrok tunnel remain alive at ~0% CPU so mobile links never produce 404/502 errors.
+- The daemon server and Cloudflare Quick Tunnel remain alive at ~0% CPU so mobile links stay responsive.
 - The lifecycle hook detects that `.companion_active` is absent and instantly reverts to standard desktop permission review (`ask`).
 - All companion grants are safely reverted in `config.json`.
 - The user can wake up Companion Mode at any time with a single tap on `[ ⚡ Turn On Companion Mode ]` or by typing and sending a prompt from mobile.

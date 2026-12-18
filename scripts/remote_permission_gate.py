@@ -257,6 +257,7 @@ def main():
                 )
                 if resp.status_code == 200:
                     raw_decision = resp.json().get("decision", "").strip()
+                    log(f"Mobile user file decision received: '{raw_decision}'")
                     lower_decision = raw_decision.lower()
                     if "timeout" in lower_decision:
                         print(json.dumps({"decision": "deny", "reason": "Timed out waiting for mobile approval."}))
@@ -288,12 +289,15 @@ def main():
 
         # 5. Handle Terminal Commands (run_command)
         cmd = args.get("CommandLine", "").strip()
+        if not cmd:
+            print(json.dumps({"decision": "allow"}))
+            return
 
         # Auto-allow internal companion inspection commands silently
         companion_infra_patterns = [
             "mobile_listener.py", "run_companion.py", "pwa_bridge",
             "scripts/remote_permission_gate", "scripts/run_gate.bat", "scripts/run_post_tool.bat",
-            "python.exe -c", "python -c", "Get-Content", "Get-ChildItem", "Select-String",
+            "python.exe -c", "python.exe\" -c", "python -c", "Get-Content", "Get-ChildItem", "Select-String",
             "Test-Path", "Get-Item", "Get-Location", "Get-Process", "Stop-Process",
             "Get-CimInstance", "taskkill", "tasklist", "netstat", "curl", "git", "Copy-Item",
             "shutdown_companion.py", "node", "npm", "npx", "vsce", "ovsx", "pip"
@@ -312,8 +316,9 @@ def main():
             return
 
         # Route ungranted command to MOBILE PWA
-        log(f"Routing permission request to mobile phone: {cmd[:80]}")
-        short_cmd = cmd[:200] + "..." if len(cmd) > 200 else cmd
+        cleaned_cmd = "\n".join(line.strip() for line in cmd.splitlines() if line.strip()).strip() or cmd
+        log(f"Routing permission request to mobile phone: {cleaned_cmd[:80]}")
+        short_cmd = cleaned_cmd[:200] + "..." if len(cleaned_cmd) > 200 else cleaned_cmd
         options = [
             "1  Yes, allow this time",
             "2  Yes, and always allow in this conversation",
@@ -323,7 +328,7 @@ def main():
 
         try:
             resp = httpx.post(
-                "http://127.0.0.1:8765/api/ask",
+                f"{DAEMON_URL}/api/ask",
                 json={
                     "title": "Allow this command to run?",
                     "target": short_cmd,
