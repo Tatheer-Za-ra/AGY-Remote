@@ -53,7 +53,7 @@ Install **Antigravity Mobile Companion** from Open VSX / Antigravity Extensions.
    ```
 3. The status bar switches to **`Companion: Live`**, and the agent automatically re-arms the mobile listener after every turn while Companion Mode stays active.
 
-> **Note on Quick Tunnel URLs:** Cloudflare Quick Tunnels generate a fresh private URL on each daemon restart. Just scan the new QR code (or click **Show Pairing URL & QR**) at the start of a new session.
+> **Note on Quick Tunnel URLs:** Cloudflare Quick Tunnels generate a fresh private URL on each daemon restart. Just scan the new QR code (or click **Show Pairing URL & QR**) at the start of a new session. If your Wi-Fi router's DNS is slow to resolve newly created `*.trycloudflare.com` subdomains, use mobile data (`4G/5G`) or `1.1.1.1` / `8.8.8.8` DNS.
 
 ---
 

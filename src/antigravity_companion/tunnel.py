@@ -28,6 +28,8 @@ def start_tunnel(port: int) -> Optional[str]:
             result = try_cloudflare(port=port, verbose=False)
             tunnel_endpoint = getattr(result, "tunnel", None) or getattr(result, "tunnel_url", None) or str(result)
             tunnel_endpoint = tunnel_endpoint.rstrip("/")
+            # Give cloudflared ~2s to finish edge connection registration before displaying the QR code
+            time.sleep(2.0)
             current_tunnel_url = f"{tunnel_endpoint}/?token={config.secret_token}"
             last_tunnel_error = None
             logger.info(f"Cloudflare Quick Tunnel active: {current_tunnel_url}")
