@@ -131,13 +131,20 @@ function spawnDaemon(context) {
         .filter((t) => t.name === 'Antigravity Companion')
         .forEach((t) => t.dispose());
 
+    const isPowerShell = process.platform === 'win32' && (
+        !vscode.env.shell ||
+        vscode.env.shell.toLowerCase().includes('powershell') ||
+        vscode.env.shell.toLowerCase().includes('pwsh')
+    );
+    const prefix = (isPowerShell && pythonCmd.startsWith('"')) ? '& ' : '';
+
     const terminal = vscode.window.createTerminal({
         name: 'Antigravity Companion',
         cwd: root,
         env: { PLUGIN_ROOT: root }
     });
     terminal.show();
-    terminal.sendText(`${pythonCmd} "${runScript}"`);
+    terminal.sendText(`${prefix}${pythonCmd} "${runScript}"`);
     vscode.window.showInformationMessage('Starting Antigravity Mobile Companion via Cloudflare Quick Tunnel...');
     setTimeout(() => promptToArmListener(), 5000);
 }
