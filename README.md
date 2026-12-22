@@ -6,7 +6,7 @@
 
 A zero-config Mobile Companion & Remote Control Progressive Web App (PWA) for **Google Antigravity IDE**, powered by **Cloudflare Quick Tunnel**.
 
-Control your active desktop Antigravity IDE workspace, monitor progress, review execution requests, and prompt your desktop agent straight from your phone—with **no Ngrok account, no API tokens, and no `.env` setup required**.
+Control your active desktop Antigravity IDE workspace, monitor progress, review execution requests, and prompt your desktop agent straight from your phone.
 
 ---
 
