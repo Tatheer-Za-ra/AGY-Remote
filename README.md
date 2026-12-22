@@ -1,6 +1,6 @@
 # Antigravity Mobile Companion 📱
 
-[![Open VSX Version](https://img.shields.io/open-vsx/v/tatheerzahra/antigravity-mobile-companion?label=Open%20VSX&color=blue)](https://open-vsx.org/extension/tatheerzahra/antigravity-mobile-companion)
+[![Antigravity Extension](https://img.shields.io/badge/Antigravity-Mobile%20Companion-blue.svg)](https://github.com/Tatheer-Za-ra/AGY-Remote)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
@@ -30,7 +30,7 @@ Control your active desktop Antigravity IDE workspace, monitor progress, review 
 
 ---
 
-## 🚀 How to Use (End Users)
+## 🚀 How to Use
 
 ### Prerequisites
 - **Google Antigravity IDE**
