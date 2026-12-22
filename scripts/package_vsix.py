@@ -10,7 +10,7 @@ README_PATH = ROOT / "README.md"
 
 
 def strip_github_only_sections(text: str) -> str:
-    return re.sub(r"\n*## 🎬 Demo[\s\S]*?\n---\n*", "\n\n---\n\n", text, count=1)
+    return re.sub(r"\n*---\n+## 🎬 Demo[\s\S]*?\n---\n*", "\n\n---\n\n", text.replace("\r\n", "\n"), count=1)
 
 
 def main() -> int:

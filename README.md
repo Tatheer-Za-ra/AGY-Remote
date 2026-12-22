@@ -141,4 +141,4 @@ npm run package
 
 ## 📄 License
 
-MIT © [Tatheer Zahra](https://github.com/Tatheer-Za-ra) — see [LICENSE](LICENSE).
+MIT © [Tatheer Zahra](https://github.com/Tatheer-Za-ra)
