@@ -17,7 +17,7 @@ def _ensure_dependencies():
     if venv_python.exists() and Path(sys.executable).resolve() != venv_python.resolve():
         raise SystemExit(subprocess.call([str(venv_python), str(Path(__file__).resolve()), *sys.argv[1:]]))
 
-    required = ("fastapi", "uvicorn", "httpx", "pycloudflared", "qrcode", "dotenv", "mcp")
+    required = ("fastapi", "uvicorn", "websockets", "httpx", "pycloudflared", "qrcode", "dotenv", "mcp")
     missing = [mod for mod in required if _try_import(mod) is None]
     if not missing:
         return
